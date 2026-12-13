@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wobbledy · On the build plate</title>
+    <meta name="description" content="Wobbledy is still printing. Check back soon." />
+    <meta name="theme-color" content="#0d110f" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f6f43'/%3E%3Cpath d='M13 20l8 25 11-17 11 17 8-25' fill='none' stroke='%23f4efe4' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0d110f;
+        --text: #e8ede9;
+        --muted: #8f9b94;
+        --line: #232b27;
+        --filament: #46c486;
+        --filament-shade: #2b8c59;
+        --sand: #f4efe4;
+        --hot: #ff7a45;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--bg);
+        color: var(--text);
+        font-family: 'JetBrains Mono', Consolas, monospace;
+      }
+
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 28px;
+        padding: 64px 16px 32px;
+        text-align: center;
+        overflow: hidden;
+      }
+
+      /* ---------- Printer status ("PRINTING · LAYER 120/240") ---------- */
+
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+        padding: 8px 14px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        color: var(--muted);
+        font-size: 13px;
+        letter-spacing: 1px;
+      }
+
+      /* orange blinking light while printing, green when done */
+      .status-light {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--hot);
+        animation: blink 1s infinite;
+      }
+
+      .status.done .status-light {
+        background: var(--filament);
+        animation: none;
+      }
+
+      @keyframes blink {
+        50% {
+          opacity: 0.3;
+        }
+      }
+
+      /* ---------- The printer ---------- */
+
+      /* --progress goes from 0 to 1 as the logo prints. The script updates it. */
+      .printer {
+        --progress: 0;
+        position: relative;
+        padding: 0 30px;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: inherit;
+      }
+
+      .printer.done {
+        cursor: pointer;
+      }
+
+      .logo {
+        display: block;
+        font-family: 'Unbounded', sans-serif;
+        font-weight: 800;
+        font-size: 150px;
+        line-height: 1.2;
+        white-space: nowrap;
+        /* Only show the bottom part of the logo that has printed so far */
+        clip-path: inset(calc((1 - var(--progress)) * 100%) 0 0 0);
+      }
+
+      .printer.done .logo {
+        clip-path: none;
+      }
+
+      .letter {
+        display: inline-block;
+        /* Stripes of light and dark green, so the letters look like 3D-printed layers */
+        background: repeating-linear-gradient(
+          to bottom,
+          var(--filament) 0px,
+          var(--filament) 4px,
+          var(--filament-shade) 4px,
+          var(--filament-shade) 5px
+        );
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        transform-origin: bottom;
+      }
+
+      /* When the print finishes, each letter wobbles, one after another */
+      .printer.done .letter {
+        animation: wobble 0.9s;
+      }
+
+      .printer.done .letter:nth-child(2) { animation-delay: 0.07s; }
+      .printer.done .letter:nth-child(3) { animation-delay: 0.14s; }
+      .printer.done .letter:nth-child(4) { animation-delay: 0.21s; }
+      .printer.done .letter:nth-child(5) { animation-delay: 0.28s; }
+      .printer.done .letter:nth-child(6) { animation-delay: 0.35s; }
+      .printer.done .letter:nth-child(7) { animation-delay: 0.42s; }
+      .printer.done .letter:nth-child(8) { animation-delay: 0.49s; }
+
+      @keyframes wobble {
+        25% {
+          transform: rotate(-7deg);
+        }
+        50% {
+          transform: rotate(5deg);
+        }
+        75% {
+          transform: rotate(-2deg);
+        }
+      }
+
+      /* The rail the nozzle hangs from. It rises with the print. */
+      .gantry {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: calc((1 - var(--progress)) * 100% - 52px);
+        height: 8px;
+        border-radius: 4px;
+        background: #2f3a34;
+      }
+
+      /* The nozzle slides left and right along the top of the print */
+      .nozzle {
+        position: absolute;
+        top: calc((1 - var(--progress)) * 100% - 44px);
+        left: 0;
+        width: 36px;
+        animation: sweep 0.5s ease-in-out infinite alternate;
+      }
+
+      @keyframes sweep {
+        from {
+          left: 4%;
+        }
+        to {
+          left: 92%;
+        }
+      }
+
+      .nozzle-block {
+        display: block;
+        height: 30px;
+        border-radius: 5px;
+        background: linear-gradient(#d7dcdd, #8c9497);
+      }
+
+      .nozzle-tip {
+        display: block;
+        width: 18px;
+        height: 14px;
+        margin: 0 auto;
+        background: #d9a54b;
+        /* a downward-pointing triangle */
+        clip-path: polygon(0 0, 100% 0, 50% 100%);
+        box-shadow: 0 6px 12px var(--hot);
+      }
+
+      .printer.done .gantry,
+      .printer.done .nozzle {
+        display: none;
+      }
+
+      .bed {
+        width: 90%;
+        max-width: 920px;
+        height: 12px;
+        margin-top: -22px;
+        border-radius: 3px;
+        background: linear-gradient(#2f3a34, #171d1a);
+      }
+
+      /* ---------- Text and button ---------- */
+
+      h1 {
+        margin: 12px 0 10px;
+        font-family: 'Unbounded', sans-serif;
+        font-size: 26px;
+      }
+
+      .copy p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      .button {
+        display: inline-block;
+        padding: 13px 22px;
+        border-radius: 30px;
+        background: var(--sand);
+        color: #14201a;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .button:hover {
+        background: #ffffff;
+      }
+
+      footer {
+        padding: 20px 16px 28px;
+        color: #5d6862;
+        font-size: 12px;
+        text-align: center;
+      }
+
+      /* ---------- Smaller screens ---------- */
+
+      @media (max-width: 1050px) {
+        .logo {
+          font-size: 100px;
+        }
+      }
+
+      @media (max-width: 700px) {
+        .logo {
+          font-size: 64px;
+        }
+
+        .letter {
+          background: repeating-linear-gradient(
+            to bottom,
+            var(--filament) 0px,
+            var(--filament) 2px,
+            var(--filament-shade) 2px,
+            var(--filament-shade) 3px
+          );
+          -webkit-background-clip: text;
+          background-clip: text;
+        }
+
+        .printer {
+          padding: 0 10px;
+        }
+
+        .status {
+          font-size: 11px;
+        }
+
+        h1 {
+          font-size: 20px;
+        }
+      }
+
+      @media (max-width: 420px) {
+        .logo {
+          font-size: 48px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="status" id="status">
+        <span class="status-light"></span>
+        <span id="status-text">PRINTING · LAYER 000/240</span>
+      </p>
+
+      <button class="printer" id="printer" type="button" aria-label="Wobbledy. Click to print it again.">
+        <span class="logo">
+          <span class="letter">W</span><span class="letter">o</span><span class="letter">b</span><span class="letter">b</span
+          ><span class="letter">l</span><span class="letter">e</span><span class="letter">d</span><span class="letter">y</span>
+        </span>
+        <span class="gantry"></span>
+        <span class="nozzle">
+          <span class="nozzle-block"></span>
+          <span class="nozzle-tip"></span>
+        </span>
+      </button>
+      <div class="bed"></div>
+
+      <div class="copy">
+        <h1>Something’s on the build plate.</h1>
+        <p>wobbledy.com is still printing. Check back soon.</p>
+      </div>
+
+      <a class="button" href="/portfolio/">Zach’s portfolio →</a>
+    </main>
+
+    <footer>© Wobbledy · Naperville, IL</footer>
+
+    <script>
+      const TOTAL_LAYERS = 240;
+      const printer = document.getElementById('printer');
+      const status = document.getElementById('status');
+      const statusText = document.getElementById('status-text');
+      let layer = 0;
+      let timer;
+
+      // Print one layer every 30 milliseconds (240 layers takes about 7 seconds)
+      function startPrint() {
+        layer = 0;
+        printer.classList.remove('done');
+        status.classList.remove('done');
+        timer = setInterval(printNextLayer, 30);
+      }
+
+      function printNextLayer() {
+        layer = layer + 1;
+        printer.style.setProperty('--progress', layer / TOTAL_LAYERS);
+        statusText.textContent = 'PRINTING · LAYER ' + String(layer).padStart(3, '0') + '/' + TOTAL_LAYERS + ' · 215°C';
+
+        if (layer === TOTAL_LAYERS) {
+          clearInterval(timer);
+          finishPrint();
+        }
+      }
+
+      function finishPrint() {
+        printer.style.setProperty('--progress', 1);
+        printer.classList.add('done');
+        status.classList.add('done');
+        statusText.textContent = 'PRINT COMPLETE · ' + TOTAL_LAYERS + ' LAYERS';
+      }
+
+      // Clicking the logo after it finishes prints it again
+      printer.addEventListener('click', function () {
+        if (printer.classList.contains('done')) {
+          startPrint();
+        }
+      });
+
+      // Skip the animation for people who have "reduce motion" turned on
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        finishPrint();
+      } else {
+        startPrint();
+      }
+    </script>
+  </body>
+</html>
